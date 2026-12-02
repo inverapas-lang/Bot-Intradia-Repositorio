@@ -80,10 +80,14 @@ def _texto_total_cuenta_y_referencia(total_actual_usd, efectivo_disponible, html
     diff_usd = total_cuenta_usd - valor_referencia_usd
     diff_pct = (diff_usd / valor_referencia_usd * 100) if valor_referencia_usd else 0.0
     etiqueta_total = "<b>💼 TOTAL cuenta</b>" if html else "💼 TOTAL cuenta"
-    fecha_referencia_corta = _formatear_fecha_corta(referencia["fecha"])
+    # Formato corto y en minusculas para esta linea en concreto (peticion
+    # del usuario: "vs. 02 dic '26..."), distinto del _formatear_fecha_corta()
+    # ya usado en "abierta desde" (ese se deja tal cual, no se toca).
+    fecha_ref_dt = datetime.fromisoformat(referencia["fecha"])
+    fecha_referencia_corta = f"{fecha_ref_dt.day:02d} {_MESES_ES[fecha_ref_dt.month - 1].lower()} '{fecha_ref_dt.year % 100:02d}"
     linea_total = (f"{etiqueta_total}: {bot.formato_es(total_cuenta_usd, 0)} USD "
                    f"({bot.formato_es(total_cuenta_usd / bot.TIPO_CAMBIO_EUR_USD, 0)} EUR)")
-    linea_referencia = (f"{_emoji_pl(diff_usd)} vs. referencia del {fecha_referencia_corta} "
+    linea_referencia = (f"{_emoji_pl(diff_usd)} vs. {fecha_referencia_corta} "
                          f"({bot.formato_es(valor_referencia_usd, 0)} USD): "
                          f"{bot.formato_es(diff_usd, 0, signo=True)} USD "
                          f"({bot.formato_es(diff_usd / bot.TIPO_CAMBIO_EUR_USD, 0, signo=True)} EUR) · "
@@ -134,7 +138,7 @@ def formatear_posiciones_abiertas(html=False, client=None, modo_etiqueta=None):
     activa del bot como siempre."""
     posiciones = bot.obtener_posiciones(client)
     efectivo_disponible = bot.obtener_efectivo_disponible_usd(client)
-    efectivo_str = (f"Efectivo disponible: {bot.formato_es(efectivo_disponible)} USD"
+    efectivo_str = (f"Efectivo disponible: {bot.formato_es(efectivo_disponible, 0)} USD"
                      if efectivo_disponible is not None else "Efectivo disponible: no disponible (error al consultarlo)")
 
     # Las posiciones ABIERTAS vienen en vivo de la API de Alpaca, siempre en
@@ -203,11 +207,11 @@ def formatear_posiciones_abiertas(html=False, client=None, modo_etiqueta=None):
         tabla = "<pre>" + "\n".join(lineas_tabla).rstrip() + "</pre>"
         texto_total = _texto_total_cuenta_y_referencia(total_actual, efectivo_disponible, html=True)
         sufijo_total = f"\n{texto_total}" if texto_total else ""
-        resumen = (f"<b>TOTAL</b> invertido: {bot.formato_es(total_invertido)} USD "
-                  f"({bot.formato_es(total_invertido / bot.TIPO_CAMBIO_EUR_USD)} EUR)\n"
-                  f"P/L: {bot.formato_es(pl_total_usd, signo=True)} USD "
-                  f"({bot.formato_es(pl_total_usd / bot.TIPO_CAMBIO_EUR_USD, signo=True)} EUR, "
-                  f"{bot.formato_es(pl_total_pct, signo=True)}%)\n"
+        resumen = (f"<b>TOTAL</b> invertido: {bot.formato_es(total_invertido, 0)} USD "
+                  f"({bot.formato_es(total_invertido / bot.TIPO_CAMBIO_EUR_USD, 0)} EUR)\n"
+                  f"P/L: {bot.formato_es(pl_total_usd, 0, signo=True)} USD "
+                  f"({bot.formato_es(pl_total_usd / bot.TIPO_CAMBIO_EUR_USD, 0, signo=True)} EUR, "
+                  f"{bot.formato_es(pl_total_pct, 0, signo=True)}%)\n"
                   f"{efectivo_str}{sufijo_total}")
         return f"📈 <b>POSICIONES ABIERTAS</b> [{modo_actual}]\n{tabla}\n{resumen}"
 
@@ -217,12 +221,12 @@ def formatear_posiciones_abiertas(html=False, client=None, modo_etiqueta=None):
                       f"(invertido {bot.formato_es(invertido)} USD, ahora {bot.formato_es(precio_actual, 4)} USD) "
                       f"P/L {bot.formato_es(pl_usd, signo=True)} USD / {bot.formato_es(pl_eur, signo=True)} EUR "
                       f"({bot.formato_es(pl_pct, signo=True)}%)")
-    lineas.append(f"TOTAL invertido: {bot.formato_es(total_invertido)} USD "
-                  f"({bot.formato_es(total_invertido / bot.TIPO_CAMBIO_EUR_USD)} EUR) | "
-                  f"valor actual: {bot.formato_es(total_actual)} USD | "
-                  f"P/L: {bot.formato_es(pl_total_usd, signo=True)} USD "
-                  f"({bot.formato_es(pl_total_usd / bot.TIPO_CAMBIO_EUR_USD, signo=True)} EUR, "
-                  f"{bot.formato_es(pl_total_pct, signo=True)}%)")
+    lineas.append(f"TOTAL invertido: {bot.formato_es(total_invertido, 0)} USD "
+                  f"({bot.formato_es(total_invertido / bot.TIPO_CAMBIO_EUR_USD, 0)} EUR) | "
+                  f"valor actual: {bot.formato_es(total_actual, 0)} USD | "
+                  f"P/L: {bot.formato_es(pl_total_usd, 0, signo=True)} USD "
+                  f"({bot.formato_es(pl_total_usd / bot.TIPO_CAMBIO_EUR_USD, 0, signo=True)} EUR, "
+                  f"{bot.formato_es(pl_total_pct, 0, signo=True)}%)")
     lineas.append(efectivo_str)
     texto_total = _texto_total_cuenta_y_referencia(total_actual, efectivo_disponible, html=False)
     if texto_total:

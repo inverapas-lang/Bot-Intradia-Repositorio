@@ -80,14 +80,14 @@ check("formatear_posiciones_abiertas (plano): incluye el ticker y el signo +",
 check("formatear_posiciones_abiertas (plano): formato español (coma decimal)",
       "35,00" in resultado_plano and "35.00" not in resultado_plano)
 check("formatear_posiciones_abiertas (plano): incluye el efectivo disponible (peticion del "
-      "usuario, sept. 2026)",
-      "Efectivo disponible: 123,45 USD" in resultado_plano, f"resultado={resultado_plano!r}")
+      "usuario, sept. 2026), sin decimales (peticion del usuario, dic. 2026)",
+      "Efectivo disponible: 123 USD" in resultado_plano, f"resultado={resultado_plano!r}")
 
 resultado_html = cartera.formatear_posiciones_abiertas(html=True)
 check("formatear_posiciones_abiertas (html): usa <pre> y negrita",
       "<pre>" in resultado_html and "<b>" in resultado_html)
-check("formatear_posiciones_abiertas (html): incluye el efectivo disponible",
-      "Efectivo disponible: 123,45 USD" in resultado_html, f"resultado={resultado_html!r}")
+check("formatear_posiciones_abiertas (html): incluye el efectivo disponible, sin decimales",
+      "Efectivo disponible: 123 USD" in resultado_html, f"resultado={resultado_html!r}")
 
 # --- TOTAL cuenta + beneficio frente a la referencia fija (dic. 2026,
 # peticion del usuario): TOTAL cuenta = valor actual de las posiciones
@@ -96,11 +96,14 @@ check("formatear_posiciones_abiertas (html): incluye el efectivo disponible",
 # (VALOR_REFERENCIA_INICIAL_USD) la primera vez que se lee (ya ocurrio en
 # la llamada "sin posiciones" de mas arriba), y a partir de ahi se queda
 # fija. Sin decimales y con emoji de semaforo (peticion del usuario, dic.
-# 2026, 2a vuelta: mas facil de leer de un vistazo). ---
+# 2026, 2a vuelta: mas facil de leer de un vistazo; 3a vuelta: tambien sin
+# decimales en TOTAL invertido/P/L/Efectivo, y la fecha de la referencia
+# en formato corto "02 dic '26" en vez de "referencia del 02 DIC"). ---
 check("formatear_posiciones_abiertas (plano): incluye TOTAL cuenta (valor actual + efectivo), sin decimales",
       "💼 TOTAL cuenta: 508 USD" in resultado_plano, f"resultado={resultado_plano!r}")
-check("formatear_posiciones_abiertas (plano): incluye el beneficio frente a la referencia fija",
-      "vs. referencia del" in resultado_plano, f"resultado={resultado_plano!r}")
+check("formatear_posiciones_abiertas (plano): incluye el beneficio frente a la referencia fija, "
+      "con el formato corto de fecha (DD mes 'AA)",
+      "vs. 02 dic '26" in resultado_plano, f"resultado={resultado_plano!r}")
 check("formatear_posiciones_abiertas (html): tambien incluye TOTAL cuenta",
       "<b>💼 TOTAL cuenta</b>: 508 USD" in resultado_html, f"resultado={resultado_html!r}")
 
@@ -115,7 +118,7 @@ check("formatear_posiciones_abiertas (plano): el beneficio vs referencia es (TOT
       f"resultado={resultado_plano!r}, diff_esperado={diff_esperado}")
 check("formatear_posiciones_abiertas (plano): el beneficio vs referencia usa emoji de semaforo "
       "(negativo aqui, 508 < 605 de referencia)",
-      "🔴 vs. referencia" in resultado_plano, f"resultado={resultado_plano!r}")
+      "🔴 vs. 02 dic '26" in resultado_plano, f"resultado={resultado_plano!r}")
 
 # La referencia NUNCA se sobreescribe sola: una segunda llamada con un TOTAL
 # cuenta distinto no debe cambiar el valor de referencia guardado.

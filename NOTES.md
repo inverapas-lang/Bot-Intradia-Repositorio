@@ -2047,6 +2047,14 @@ dentro del rango real reciente (~1.09-1.16), pero aproximado por diseño-. Las d
 ahora se redondean a 0 decimales y usan el mismo emoji 🟢/🔴 de semáforo que ya usan las filas de
 posiciones individuales, en vez de solo texto.
 
+**Ajuste visual (3ª vuelta)**: también sin decimales en **TOTAL invertido / P/L / Efectivo
+disponible** (el resumen de arriba, no solo las dos líneas nuevas) -se deja intacta la tabla de
+posiciones individuales fila por fila, con sus 4 decimales de cantidad y precio, solo cambian los
+totales agregados-. La línea de la referencia pasa de "vs. referencia del 02 DIC" a un formato más
+corto, "vs. 02 dic '26" -fecha en minúsculas con el año abreviado, formato nuevo SOLO para esta
+línea (no toca `_formatear_fecha_corta()`, que sigue usándose tal cual en "abierta desde" en
+varios otros sitios).
+
 ## Comando `/eurodolar`: actualiza TIPO_CAMBIO_EUR_USD con el ultimo dato disponible (dic. 2026)
 
 Petición del usuario: `TIPO_CAMBIO_EUR_USD` era una constante fija (1.14) que solo se podía
