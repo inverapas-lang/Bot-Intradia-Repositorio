@@ -65,7 +65,13 @@ def _texto_total_cuenta_y_referencia(total_actual_usd, efectivo_disponible, html
     """'TOTAL cuenta' (valor actual de las posiciones + efectivo, el
     equivalente al 'Your portfolio' de la app de Alpaca) y el beneficio
     frente al valor de referencia fijo (ver _obtener_referencia_cartera()).
-    None si no se pudo obtener el efectivo (mismo caso que efectivo_str)."""
+    None si no se pudo obtener el efectivo (mismo caso que efectivo_str).
+
+    Sin decimales y con emoji de semaforo (peticion del usuario, dic.
+    2026: la version con 2 decimales era dificil de leer de un vistazo en
+    el movil -el euro/dolar es un tipo de cambio fijo actualizado a mano,
+    ver TIPO_CAMBIO_EUR_USD, asi que de todas formas solo es aproximado;
+    quitar decimales no lo hace menos exacto de lo que ya era-)."""
     if efectivo_disponible is None:
         return None
     total_cuenta_usd = total_actual_usd + efectivo_disponible
@@ -73,15 +79,15 @@ def _texto_total_cuenta_y_referencia(total_actual_usd, efectivo_disponible, html
     valor_referencia_usd = referencia["valor_usd"]
     diff_usd = total_cuenta_usd - valor_referencia_usd
     diff_pct = (diff_usd / valor_referencia_usd * 100) if valor_referencia_usd else 0.0
-    etiqueta_total = "<b>TOTAL cuenta</b>" if html else "TOTAL cuenta"
+    etiqueta_total = "<b>💼 TOTAL cuenta</b>" if html else "💼 TOTAL cuenta"
     fecha_referencia_corta = _formatear_fecha_corta(referencia["fecha"])
-    linea_total = (f"{etiqueta_total}: {bot.formato_es(total_cuenta_usd)} USD "
-                   f"({bot.formato_es(total_cuenta_usd / bot.TIPO_CAMBIO_EUR_USD)} EUR)")
-    linea_referencia = (f"Beneficio desde la referencia del {fecha_referencia_corta} "
-                         f"({bot.formato_es(valor_referencia_usd)} USD): "
-                         f"{bot.formato_es(diff_usd, signo=True)} USD "
-                         f"({bot.formato_es(diff_usd / bot.TIPO_CAMBIO_EUR_USD, signo=True)} EUR, "
-                         f"{bot.formato_es(diff_pct, signo=True)}%)")
+    linea_total = (f"{etiqueta_total}: {bot.formato_es(total_cuenta_usd, 0)} USD "
+                   f"({bot.formato_es(total_cuenta_usd / bot.TIPO_CAMBIO_EUR_USD, 0)} EUR)")
+    linea_referencia = (f"{_emoji_pl(diff_usd)} vs. referencia del {fecha_referencia_corta} "
+                         f"({bot.formato_es(valor_referencia_usd, 0)} USD): "
+                         f"{bot.formato_es(diff_usd, 0, signo=True)} USD "
+                         f"({bot.formato_es(diff_usd / bot.TIPO_CAMBIO_EUR_USD, 0, signo=True)} EUR) · "
+                         f"{bot.formato_es(diff_pct, 0, signo=True)}%")
     return linea_total + "\n" + linea_referencia
 
 

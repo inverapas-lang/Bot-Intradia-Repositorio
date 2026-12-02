@@ -2039,6 +2039,14 @@ Tests nuevos: la primera llamada crea el archivo de referencia con el valor inic
 TOTAL cuenta y el beneficio frente a la referencia es correcto en ambos formatos; una segunda
 llamada con una cartera distinta NO cambia el valor de referencia ya guardado.
 
+**Ajuste visual (misma petición, 2ª vuelta)**: el usuario pidió quitar decimales y hacerlo más
+legible de un vistazo -de paso, señaló que la conversión EUR/USD "no le cuadraba"; se confirmó que
+no es un bug de este cálculo, es que `TIPO_CAMBIO_EUR_USD` (1.14) es una constante fija que se
+actualiza a mano, no un tipo de cambio en vivo (ver su propio comentario junto a la constante) -
+dentro del rango real reciente (~1.09-1.16), pero aproximado por diseño-. Las dos líneas nuevas
+ahora se redondean a 0 decimales y usan el mismo emoji 🟢/🔴 de semáforo que ya usan las filas de
+posiciones individuales, en vez de solo texto.
+
 ## Preguntas abiertas / sin decidir
 
 - ¿Desactivar HK y/o KR para la cuenta real de 300€, dado que probablemente no puedan

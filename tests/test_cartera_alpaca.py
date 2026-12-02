@@ -91,16 +91,18 @@ check("formatear_posiciones_abiertas (html): incluye el efectivo disponible",
 
 # --- TOTAL cuenta + beneficio frente a la referencia fija (dic. 2026,
 # peticion del usuario): TOTAL cuenta = valor actual de las posiciones
-# (385.0, una sola posicion AAPL) + efectivo (123.45) = 508.45. La
-# referencia se crea con el valor inicial (VALOR_REFERENCIA_INICIAL_USD) la
-# primera vez que se lee (ya ocurrio en la llamada "sin posiciones" de mas
-# arriba), y a partir de ahi se queda fija. ---
-check("formatear_posiciones_abiertas (plano): incluye TOTAL cuenta (valor actual + efectivo)",
-      "TOTAL cuenta: 508,45 USD" in resultado_plano, f"resultado={resultado_plano!r}")
+# (385.0, una sola posicion AAPL) + efectivo (123.45) = 508.45 -> sin
+# decimales, 508. La referencia se crea con el valor inicial
+# (VALOR_REFERENCIA_INICIAL_USD) la primera vez que se lee (ya ocurrio en
+# la llamada "sin posiciones" de mas arriba), y a partir de ahi se queda
+# fija. Sin decimales y con emoji de semaforo (peticion del usuario, dic.
+# 2026, 2a vuelta: mas facil de leer de un vistazo). ---
+check("formatear_posiciones_abiertas (plano): incluye TOTAL cuenta (valor actual + efectivo), sin decimales",
+      "💼 TOTAL cuenta: 508 USD" in resultado_plano, f"resultado={resultado_plano!r}")
 check("formatear_posiciones_abiertas (plano): incluye el beneficio frente a la referencia fija",
-      "Beneficio desde la referencia" in resultado_plano, f"resultado={resultado_plano!r}")
+      "vs. referencia del" in resultado_plano, f"resultado={resultado_plano!r}")
 check("formatear_posiciones_abiertas (html): tambien incluye TOTAL cuenta",
-      "<b>TOTAL cuenta</b>: 508,45 USD" in resultado_html, f"resultado={resultado_html!r}")
+      "<b>💼 TOTAL cuenta</b>: 508 USD" in resultado_html, f"resultado={resultado_html!r}")
 
 referencia_guardada = cartera._obtener_referencia_cartera()
 check("_obtener_referencia_cartera: crea el archivo con el valor inicial fijo la primera vez",
@@ -108,9 +110,12 @@ check("_obtener_referencia_cartera: crea el archivo con el valor inicial fijo la
       f"referencia={referencia_guardada}")
 
 diff_esperado = 508.45 - cartera.VALOR_REFERENCIA_INICIAL_USD
-check("formatear_posiciones_abiertas (plano): el beneficio vs referencia es (TOTAL cuenta - referencia)",
-      bot.formato_es(diff_esperado, signo=True) in resultado_plano,
+check("formatear_posiciones_abiertas (plano): el beneficio vs referencia es (TOTAL cuenta - referencia), sin decimales",
+      bot.formato_es(diff_esperado, 0, signo=True) in resultado_plano,
       f"resultado={resultado_plano!r}, diff_esperado={diff_esperado}")
+check("formatear_posiciones_abiertas (plano): el beneficio vs referencia usa emoji de semaforo "
+      "(negativo aqui, 508 < 605 de referencia)",
+      "🔴 vs. referencia" in resultado_plano, f"resultado={resultado_plano!r}")
 
 # La referencia NUNCA se sobreescribe sola: una segunda llamada con un TOTAL
 # cuenta distinto no debe cambiar el valor de referencia guardado.
