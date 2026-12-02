@@ -2012,6 +2012,33 @@ afecta al límite GENERAL (`bot_alpaca.py`); el límite propio de "alto riesgo" 
 conjunto, ver más arriba) no se toca, sigue siendo más estricto que este para TQQQ/SOXL/SMCI/
 cripto.
 
+## "TOTAL cuenta" + beneficio frente a una referencia fija en /cartera (dic. 2026)
+
+Petición del usuario: poder medir el rendimiento desde un punto de partida fijo (el valor de
+"Your portfolio" en la app de Alpaca el día que se pide, 605,14 USD el 2 dic. 2026) sin tener que
+vender las posiciones ya abiertas para "empezar de cero" -alternativa a la idea de liquidar todo
+que se habló unas semanas antes, descartada porque perdía el historial de las posiciones ya
+abiertas-.
+
+**`cartera_alpaca.py`**: nuevo archivo persistente `referencia_cartera_alpaca.json` (mismo patrón
+que `historial_operaciones_alpaca.json`), creado automáticamente la primera vez que se lee
+(`_obtener_referencia_cartera()`) con el valor y fecha iniciales (`VALOR_REFERENCIA_INICIAL_USD =
+605.14`, `FECHA_REFERENCIA_INICIAL = "2026-12-02"`) -a partir de ahí, el archivo **nunca se
+sobreescribe solo**, la referencia se queda fija hasta que alguien la cambie a mano borrando o
+editando el archivo-.
+
+`/cartera` (y `/carterapaper`) ahora añaden dos líneas nuevas al final, tanto en texto plano como
+en HTML:
+- **TOTAL cuenta**: valor actual de las posiciones (no el coste de compra) + efectivo disponible
+  -el equivalente real al "Your portfolio" de Alpaca, distinto del "TOTAL invertido" que ya se
+  mostraba (ese es coste de compra, no valor de mercado)-.
+- **Beneficio desde la referencia del DD MES (X USD)**: diferencia entre TOTAL cuenta y el valor
+  de referencia fijo, en USD, EUR y %.
+
+Tests nuevos: la primera llamada crea el archivo de referencia con el valor inicial; el cálculo de
+TOTAL cuenta y el beneficio frente a la referencia es correcto en ambos formatos; una segunda
+llamada con una cartera distinta NO cambia el valor de referencia ya guardado.
+
 ## Preguntas abiertas / sin decidir
 
 - ¿Desactivar HK y/o KR para la cuenta real de 300€, dado que probablemente no puedan

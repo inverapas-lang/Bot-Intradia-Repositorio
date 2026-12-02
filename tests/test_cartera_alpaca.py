@@ -22,6 +22,7 @@ _DIR_TEMP = tempfile.mkdtemp()
 bot.ARCHIVO_LATIDO = os.path.join(_DIR_TEMP, "latido_test.txt")
 bot.ARCHIVO_PID = os.path.join(_DIR_TEMP, "test.pid")
 bot.ARCHIVO_HISTORIAL_OPERACIONES = os.path.join(_DIR_TEMP, "historial_test.json")
+cartera.ARCHIVO_REFERENCIA_CARTERA = os.path.join(_DIR_TEMP, "referencia_cartera_test.json")
 
 fallos = []
 
@@ -87,6 +88,39 @@ check("formatear_posiciones_abiertas (html): usa <pre> y negrita",
       "<pre>" in resultado_html and "<b>" in resultado_html)
 check("formatear_posiciones_abiertas (html): incluye el efectivo disponible",
       "Efectivo disponible: 123,45 USD" in resultado_html, f"resultado={resultado_html!r}")
+
+# --- TOTAL cuenta + beneficio frente a la referencia fija (dic. 2026,
+# peticion del usuario): TOTAL cuenta = valor actual de las posiciones
+# (385.0, una sola posicion AAPL) + efectivo (123.45) = 508.45. La
+# referencia se crea con el valor inicial (VALOR_REFERENCIA_INICIAL_USD) la
+# primera vez que se lee (ya ocurrio en la llamada "sin posiciones" de mas
+# arriba), y a partir de ahi se queda fija. ---
+check("formatear_posiciones_abiertas (plano): incluye TOTAL cuenta (valor actual + efectivo)",
+      "TOTAL cuenta: 508,45 USD" in resultado_plano, f"resultado={resultado_plano!r}")
+check("formatear_posiciones_abiertas (plano): incluye el beneficio frente a la referencia fija",
+      "Beneficio desde la referencia" in resultado_plano, f"resultado={resultado_plano!r}")
+check("formatear_posiciones_abiertas (html): tambien incluye TOTAL cuenta",
+      "<b>TOTAL cuenta</b>: 508,45 USD" in resultado_html, f"resultado={resultado_html!r}")
+
+referencia_guardada = cartera._obtener_referencia_cartera()
+check("_obtener_referencia_cartera: crea el archivo con el valor inicial fijo la primera vez",
+      referencia_guardada["valor_usd"] == cartera.VALOR_REFERENCIA_INICIAL_USD,
+      f"referencia={referencia_guardada}")
+
+diff_esperado = 508.45 - cartera.VALOR_REFERENCIA_INICIAL_USD
+check("formatear_posiciones_abiertas (plano): el beneficio vs referencia es (TOTAL cuenta - referencia)",
+      bot.formato_es(diff_esperado, signo=True) in resultado_plano,
+      f"resultado={resultado_plano!r}, diff_esperado={diff_esperado}")
+
+# La referencia NUNCA se sobreescribe sola: una segunda llamada con un TOTAL
+# cuenta distinto no debe cambiar el valor de referencia guardado.
+bot.obtener_posiciones = lambda client=None: [FakePos("AAPL", 3.5, 100.0, 900.0, 550.0, 1.57)]
+cartera.formatear_posiciones_abiertas(html=False)
+referencia_tras_segunda_llamada = cartera._obtener_referencia_cartera()
+check("_obtener_referencia_cartera: la referencia se queda fija, no se actualiza sola con el tiempo",
+      referencia_tras_segunda_llamada == referencia_guardada,
+      f"antes={referencia_guardada}, despues={referencia_tras_segunda_llamada}")
+bot.obtener_posiciones = lambda client=None: [FakePos("AAPL", 3.5, 100.0, 385.0, 35.0, 0.10)]
 
 # El titulo debe indicar el modo ACTUAL de conexion del bot (peticion del
 # usuario, sept. 2026): las posiciones abiertas vienen en vivo de la API,

@@ -27,9 +27,62 @@ Uso:
     python cartera_alpaca.py --desde 2026-08-01 --hasta 2026-08-15
 """
 import argparse
+import json
 from datetime import date, datetime, timedelta
 
 import bot_alpaca as bot
+
+# --- Referencia fija de cartera (dic. 2026, peticion del usuario): para
+# poder medir el rendimiento futuro sin tener que liquidar las posiciones
+# ya abiertas (alternativa a "vender todo y empezar de cero", descartada
+# en su momento porque perdia el historial), se fija un valor de cuenta de
+# referencia UNA vez y se compara el valor actual contra el desde entonces,
+# en vez de desde el primer ingreso (eso ya lo hace /hoy, /semana, etc. de
+# otra forma via el historial de operaciones).
+ARCHIVO_REFERENCIA_CARTERA = "referencia_cartera_alpaca.json"
+VALOR_REFERENCIA_INICIAL_USD = 605.14  # valor de "Your portfolio" en Alpaca el dia que se fijo
+FECHA_REFERENCIA_INICIAL = "2026-12-02"
+
+
+def _obtener_referencia_cartera():
+    """Lee el valor de referencia fijo contra el que se mide el % de
+    beneficio de 'TOTAL cuenta'. Si el archivo no existe todavia (primera
+    vez que se llama tras desplegar esto), lo crea con el valor inicial de
+    arriba -a partir de ahi, el archivo NUNCA se sobreescribe solo, la
+    referencia se queda fija hasta que alguien la cambie a mano borrando o
+    editando el archivo-."""
+    try:
+        with open(ARCHIVO_REFERENCIA_CARTERA, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except (FileNotFoundError, json.JSONDecodeError):
+        referencia = {"fecha": FECHA_REFERENCIA_INICIAL, "valor_usd": VALOR_REFERENCIA_INICIAL_USD}
+        with open(ARCHIVO_REFERENCIA_CARTERA, "w", encoding="utf-8") as f:
+            json.dump(referencia, f, indent=2)
+        return referencia
+
+
+def _texto_total_cuenta_y_referencia(total_actual_usd, efectivo_disponible, html):
+    """'TOTAL cuenta' (valor actual de las posiciones + efectivo, el
+    equivalente al 'Your portfolio' de la app de Alpaca) y el beneficio
+    frente al valor de referencia fijo (ver _obtener_referencia_cartera()).
+    None si no se pudo obtener el efectivo (mismo caso que efectivo_str)."""
+    if efectivo_disponible is None:
+        return None
+    total_cuenta_usd = total_actual_usd + efectivo_disponible
+    referencia = _obtener_referencia_cartera()
+    valor_referencia_usd = referencia["valor_usd"]
+    diff_usd = total_cuenta_usd - valor_referencia_usd
+    diff_pct = (diff_usd / valor_referencia_usd * 100) if valor_referencia_usd else 0.0
+    etiqueta_total = "<b>TOTAL cuenta</b>" if html else "TOTAL cuenta"
+    fecha_referencia_corta = _formatear_fecha_corta(referencia["fecha"])
+    linea_total = (f"{etiqueta_total}: {bot.formato_es(total_cuenta_usd)} USD "
+                   f"({bot.formato_es(total_cuenta_usd / bot.TIPO_CAMBIO_EUR_USD)} EUR)")
+    linea_referencia = (f"Beneficio desde la referencia del {fecha_referencia_corta} "
+                         f"({bot.formato_es(valor_referencia_usd)} USD): "
+                         f"{bot.formato_es(diff_usd, signo=True)} USD "
+                         f"({bot.formato_es(diff_usd / bot.TIPO_CAMBIO_EUR_USD, signo=True)} EUR, "
+                         f"{bot.formato_es(diff_pct, signo=True)}%)")
+    return linea_total + "\n" + linea_referencia
 
 
 def parsear_argumentos():
@@ -85,7 +138,9 @@ def formatear_posiciones_abiertas(html=False, client=None, modo_etiqueta=None):
     modo_actual = modo_etiqueta or ("PAPER" if bot.ALPACA_PAPER else "REAL")
     if not posiciones:
         titulo = f"📈 <b>POSICIONES ABIERTAS</b> [{modo_actual}]" if html else f"📈 POSICIONES ABIERTAS [{modo_actual}]"
-        return titulo + f"\n(ninguna)\n{efectivo_str}"
+        texto_total = _texto_total_cuenta_y_referencia(0.0, efectivo_disponible, html)
+        sufijo = f"\n{texto_total}" if texto_total else ""
+        return titulo + f"\n(ninguna)\n{efectivo_str}{sufijo}"
 
     total_invertido = 0.0
     total_actual = 0.0
@@ -140,12 +195,14 @@ def formatear_posiciones_abiertas(html=False, client=None, modo_etiqueta=None):
             lineas_tabla.append(f"  {modo_emoji}{apertura_str}")
             lineas_tabla.append("")
         tabla = "<pre>" + "\n".join(lineas_tabla).rstrip() + "</pre>"
+        texto_total = _texto_total_cuenta_y_referencia(total_actual, efectivo_disponible, html=True)
+        sufijo_total = f"\n{texto_total}" if texto_total else ""
         resumen = (f"<b>TOTAL</b> invertido: {bot.formato_es(total_invertido)} USD "
                   f"({bot.formato_es(total_invertido / bot.TIPO_CAMBIO_EUR_USD)} EUR)\n"
                   f"P/L: {bot.formato_es(pl_total_usd, signo=True)} USD "
                   f"({bot.formato_es(pl_total_usd / bot.TIPO_CAMBIO_EUR_USD, signo=True)} EUR, "
                   f"{bot.formato_es(pl_total_pct, signo=True)}%)\n"
-                  f"{efectivo_str}")
+                  f"{efectivo_str}{sufijo_total}")
         return f"📈 <b>POSICIONES ABIERTAS</b> [{modo_actual}]\n{tabla}\n{resumen}"
 
     lineas = [f"📈 POSICIONES ABIERTAS [{modo_actual}]"]
@@ -161,6 +218,9 @@ def formatear_posiciones_abiertas(html=False, client=None, modo_etiqueta=None):
                   f"({bot.formato_es(pl_total_usd / bot.TIPO_CAMBIO_EUR_USD, signo=True)} EUR, "
                   f"{bot.formato_es(pl_total_pct, signo=True)}%)")
     lineas.append(efectivo_str)
+    texto_total = _texto_total_cuenta_y_referencia(total_actual, efectivo_disponible, html=False)
+    if texto_total:
+        lineas.append(texto_total)
     return "\n".join(lineas)
 
 
