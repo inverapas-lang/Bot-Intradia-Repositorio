@@ -27,6 +27,7 @@ bot.ARCHIVO_PID = os.path.join(_DIR_TEMP_ESTADO_RUNTIME, "bot_alpaca.pid")
 bot.ARCHIVO_HISTORIAL_OPERACIONES = os.path.join(_DIR_TEMP_ESTADO_RUNTIME, "historial_operaciones_alpaca_test.json")
 bot.ARCHIVO_ESTADO_VENTA = os.path.join(_DIR_TEMP_ESTADO_RUNTIME, "estado_venta_test.json")
 bot.ARCHIVO_DETENER = os.path.join(_DIR_TEMP_ESTADO_RUNTIME, "detener_bot_alpaca_test.flag")
+bot.ARCHIVO_TIPO_CAMBIO_EUR_USD = os.path.join(_DIR_TEMP_ESTADO_RUNTIME, "tipo_cambio_eur_usd_test.json")
 
 fallos = []
 
@@ -2236,6 +2237,30 @@ check("peticion_de_parada_pendiente: True tras _manejar_sigterm",
 os.remove(bot.ARCHIVO_DETENER)
 check("peticion_de_parada_pendiente: vuelve a False tras borrar el archivo",
       bot.peticion_de_parada_pendiente() is False)
+
+
+# ---------------------------------------------------------------------------
+# actualizar_tipo_cambio_eur_usd / _cargar_tipo_cambio_eur_usd_guardado (dic.
+# 2026, peticion del usuario): /eurodolar en telegram_bot.py actualiza
+# TIPO_CAMBIO_EUR_USD en memoria Y lo persiste a disco, para que el proximo
+# proceso que arranque tambien lo recoja en vez del valor por defecto.
+# ---------------------------------------------------------------------------
+if os.path.exists(bot.ARCHIVO_TIPO_CAMBIO_EUR_USD):
+    os.remove(bot.ARCHIVO_TIPO_CAMBIO_EUR_USD)
+
+check("_cargar_tipo_cambio_eur_usd_guardado: None si no existe el archivo",
+      bot._cargar_tipo_cambio_eur_usd_guardado() is None)
+
+tipo_cambio_original = bot.TIPO_CAMBIO_EUR_USD
+bot.actualizar_tipo_cambio_eur_usd(1.0812)
+check("actualizar_tipo_cambio_eur_usd: actualiza TIPO_CAMBIO_EUR_USD en memoria",
+      bot.TIPO_CAMBIO_EUR_USD == 1.0812, f"valor={bot.TIPO_CAMBIO_EUR_USD}")
+check("actualizar_tipo_cambio_eur_usd: persiste el valor a disco",
+      bot._cargar_tipo_cambio_eur_usd_guardado() == 1.0812,
+      f"guardado={bot._cargar_tipo_cambio_eur_usd_guardado()}")
+
+os.remove(bot.ARCHIVO_TIPO_CAMBIO_EUR_USD)
+bot.TIPO_CAMBIO_EUR_USD = tipo_cambio_original
 
 
 # ---------------------------------------------------------------------------

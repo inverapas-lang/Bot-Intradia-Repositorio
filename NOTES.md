@@ -2047,6 +2047,36 @@ dentro del rango real reciente (~1.09-1.16), pero aproximado por diseño-. Las d
 ahora se redondean a 0 decimales y usan el mismo emoji 🟢/🔴 de semáforo que ya usan las filas de
 posiciones individuales, en vez de solo texto.
 
+## Comando `/eurodolar`: actualiza TIPO_CAMBIO_EUR_USD con el ultimo dato disponible (dic. 2026)
+
+Petición del usuario: `TIPO_CAMBIO_EUR_USD` era una constante fija (1.14) que solo se podía
+actualizar editando el código a mano -y se había quedado desfasada: el valor real reciente
+rondaba 1.08-1.12, no 1.14-.
+
+**`bot_alpaca.py`**: `TIPO_CAMBIO_EUR_USD` sigue teniendo ese mismo valor por defecto, pero ahora
+se sobreescribe al arrancar el proceso con el último valor guardado en `tipo_cambio_eur_usd.json`
+(`ARCHIVO_TIPO_CAMBIO_EUR_USD`), si existe. Nueva función `actualizar_tipo_cambio_eur_usd(valor)`:
+actualiza la constante en memoria de **ese proceso** y la persiste a disco para que el siguiente
+proceso que arranque (p.ej. `bot_alpaca.py` tras un `/actualizar`) también la recoja.
+
+**`telegram_bot.py`**: nuevo comando `/eurodolar` -pide el último dato a la API pública de
+Frankfurter (frankfurter.app, sin clave, datos de referencia del BCE) y llama a
+`bot.actualizar_tipo_cambio_eur_usd()`-. Importante limitación arquitectónica, igual que con
+cualquier otro ajuste de constante hecho esta sesión: `telegram_bot.py` y `bot_alpaca.py` son
+procesos SEPARADOS que no comparten memoria -`/eurodolar` actualiza el valor que usa
+`telegram_bot.py` (para `/cartera`, `/hoy`, etc.) al instante, pero el bot de trading
+(`bot_alpaca.py`) no lo recoge hasta su propio próximo reinicio (`/actualizar` o `/arrancar`), ya
+que solo lee sus constantes una vez al arrancar-. El mensaje de respuesta de `/eurodolar` deja esto
+explícito para que no genere confusión.
+
+Si la consulta a la API falla (red caída, timeout, respuesta inesperada), se avisa claramente y
+NO se toca el valor anterior -mismo patrón de "nunca romper el bucle principal por un fallo
+externo" que el resto de comandos-.
+
+Tests nuevos: `actualizar_tipo_cambio_eur_usd()`/`_cargar_tipo_cambio_eur_usd_guardado()` en
+`bot_alpaca.py`; `/eurodolar` con la API simulada (éxito) y con un fallo de red simulado (no
+revienta, no cambia el valor) en `telegram_bot.py`.
+
 ## Preguntas abiertas / sin decidir
 
 - ¿Desactivar HK y/o KR para la cuenta real de 300€, dado que probablemente no puedan

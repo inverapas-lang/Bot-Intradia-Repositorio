@@ -6,6 +6,7 @@ red real a Telegram ni al sistema.
 """
 import os
 import sys
+import tempfile
 import types
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -16,6 +17,8 @@ os.environ.setdefault("TELEGRAM_BOT_TOKEN", "test-token")
 os.environ.setdefault("TELEGRAM_CHAT_ID", "999")
 
 import telegram_bot as tb
+
+tb.bot.ARCHIVO_TIPO_CAMBIO_EUR_USD = os.path.join(tempfile.mkdtemp(), "tipo_cambio_eur_usd_test.json")
 
 fallos = []
 
@@ -292,6 +295,50 @@ try:
           f"resultado={resultado_version!r}")
 finally:
     tb.subprocess.run = run_original
+
+
+# --- 4d. /eurodolar (dic. 2026, peticion del usuario: el tipo de cambio
+#     EUR/USD era una constante fija que solo se podia actualizar editando
+#     el codigo a mano). Pide el ultimo dato a una API publica y lo guarda
+#     via bot.actualizar_tipo_cambio_eur_usd(). ---
+class _RespuestaFalsaOk:
+    def raise_for_status(self):
+        pass
+
+    def json(self):
+        return {"amount": 1.0, "base": "EUR", "date": "2026-12-01", "rates": {"USD": 1.0812}}
+
+
+tipo_cambio_original_test = tb.bot.TIPO_CAMBIO_EUR_USD
+requests_get_original = tb.requests.get
+tb.requests.get = lambda url, params=None, timeout=None: _RespuestaFalsaOk()
+try:
+    resultado_eurodolar = tb.procesar_comando("/eurodolar")
+    check("/eurodolar: actualiza bot.TIPO_CAMBIO_EUR_USD con el valor recibido",
+          tb.bot.TIPO_CAMBIO_EUR_USD == 1.0812, f"valor={tb.bot.TIPO_CAMBIO_EUR_USD}")
+    check("/eurodolar: el mensaje confirma el valor nuevo y la fecha del dato",
+          "1,0812" in resultado_eurodolar and "2026-12-01" in resultado_eurodolar,
+          f"resultado={resultado_eurodolar!r}")
+finally:
+    tb.requests.get = requests_get_original
+    tb.bot.TIPO_CAMBIO_EUR_USD = tipo_cambio_original_test
+
+
+def _get_falso_que_falla(url, params=None, timeout=None):
+    raise ConnectionError("fallo simulado de red")
+
+
+tb.requests.get = _get_falso_que_falla
+try:
+    resultado_eurodolar_error = tb.procesar_comando("/eurodolar")
+    check("/eurodolar: si falla la consulta de red, avisa claramente y NO revienta",
+          "⚠️" in resultado_eurodolar_error and "ConnectionError" in resultado_eurodolar_error,
+          f"resultado={resultado_eurodolar_error!r}")
+    check("/eurodolar: con un fallo de red, el valor en memoria NO cambia",
+          tb.bot.TIPO_CAMBIO_EUR_USD == tipo_cambio_original_test,
+          f"valor={tb.bot.TIPO_CAMBIO_EUR_USD}")
+finally:
+    tb.requests.get = requests_get_original
 
 
 # --- 5. Comando que lanza una excepcion inesperada no rompe el bucle principal ---

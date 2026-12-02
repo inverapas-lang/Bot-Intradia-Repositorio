@@ -570,7 +570,42 @@ LIMITE_EXPOSICION_PCT = 5   # % maximo del total de cartera por valor -bajado de
 IMPORTE_EUROS = 45           # presupuesto maximo por operacion (convertido a USD) - ajustado
                               # para capital real de ~300 EUR (antes 1000, pensado para el
                               # saldo simulado de $100.000 de la cuenta paper)
-TIPO_CAMBIO_EUR_USD = 1.14   # actualiza a mano si quieres mas precision
+TIPO_CAMBIO_EUR_USD = 1.14   # valor por defecto -se sobreescribe mas abajo con el ultimo guardado
+                              # en ARCHIVO_TIPO_CAMBIO_EUR_USD, si existe (ver /eurodolar en
+                              # telegram_bot.py, dic. 2026, peticion del usuario: antes esto solo
+                              # se podia actualizar a mano editando el codigo)
+
+ARCHIVO_TIPO_CAMBIO_EUR_USD = "tipo_cambio_eur_usd.json"
+
+
+def _cargar_tipo_cambio_eur_usd_guardado():
+    try:
+        with open(ARCHIVO_TIPO_CAMBIO_EUR_USD, "r", encoding="utf-8") as f:
+            return float(json.load(f)["valor"])
+    except (FileNotFoundError, json.JSONDecodeError, KeyError, ValueError, TypeError):
+        return None
+
+
+_valor_tipo_cambio_guardado = _cargar_tipo_cambio_eur_usd_guardado()
+if _valor_tipo_cambio_guardado is not None:
+    TIPO_CAMBIO_EUR_USD = _valor_tipo_cambio_guardado
+
+
+def actualizar_tipo_cambio_eur_usd(nuevo_valor):
+    """Actualiza TIPO_CAMBIO_EUR_USD en memoria (de ESTE proceso) y lo
+    persiste a disco, para que el proximo proceso que arranque (p.ej.
+    bot_alpaca.py tras un /actualizar, o telegram_bot.py tras reiniciarse)
+    tambien recoja el ultimo valor guardado en vez del por defecto de
+    arriba. Usado por /eurodolar en telegram_bot.py -ese comando corre en
+    el proceso de telegram_bot.py, que es quien actualiza su propia copia
+    de TIPO_CAMBIO_EUR_USD al momento; el proceso de trading (bot_alpaca.py)
+    solo lee constantes una vez al arrancar, asi que recoge el cambio en
+    el siguiente reinicio, igual que cualquier otro ajuste de este tipo
+    hecho esta sesion."""
+    global TIPO_CAMBIO_EUR_USD
+    TIPO_CAMBIO_EUR_USD = nuevo_valor
+    with open(ARCHIVO_TIPO_CAMBIO_EUR_USD, "w", encoding="utf-8") as f:
+        json.dump({"valor": nuevo_valor, "fecha": datetime.now().isoformat(timespec="seconds")}, f, indent=2)
 
 # Peticion explicita del usuario (sept. 2026): si el importe estandar
 # (IMPORTE_EUROS) no cabe en el efectivo disponible, en vez de omitir la

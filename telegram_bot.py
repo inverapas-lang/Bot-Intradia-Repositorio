@@ -171,6 +171,37 @@ def consultar_version():
         return f"⚠️ Error al leer el commit actual: {type(e).__name__}: {e}"
 
 
+TIMEOUT_TIPO_CAMBIO_SEGUNDOS = 10
+
+
+def actualizar_tipo_cambio_eur_usd():
+    """/eurodolar (dic. 2026, peticion del usuario): antes TIPO_CAMBIO_EUR_USD
+    (usado para convertir USD a EUR en /cartera, /hoy, etc.) era una
+    constante fija que solo se podia actualizar editando el codigo a mano
+    -y se quedaba desfasada del tipo de cambio real durante semanas-. Pide
+    el ultimo dato disponible a la API publica de Frankfurter (frankfurter.app,
+    sin clave, datos del BCE) y lo guarda via bot.actualizar_tipo_cambio_eur_usd()
+    -que actualiza esta copia en memoria Y lo persiste a disco, para que
+    bot_alpaca.py tambien lo recoja en su proximo reinicio."""
+    valor_anterior = bot.TIPO_CAMBIO_EUR_USD
+    try:
+        respuesta = requests.get("https://api.frankfurter.app/latest",
+                                  params={"from": "EUR", "to": "USD"},
+                                  timeout=TIMEOUT_TIPO_CAMBIO_SEGUNDOS)
+        respuesta.raise_for_status()
+        datos = respuesta.json()
+        nuevo_valor = float(datos["rates"]["USD"])
+        fecha_dato = datos.get("date", "fecha desconocida")
+    except Exception as e:
+        return (f"⚠️ No se pudo consultar el tipo de cambio EUR/USD: {type(e).__name__}: {e}. "
+                f"Se mantiene el valor anterior ({bot.formato_es(valor_anterior, 4)}).")
+    bot.actualizar_tipo_cambio_eur_usd(nuevo_valor)
+    return (f"💶➡️💵 Tipo de cambio EUR/USD actualizado: {bot.formato_es(valor_anterior, 4)} -> "
+            f"<b>{bot.formato_es(nuevo_valor, 4)}</b> (dato del {fecha_dato}, fuente: BCE vía frankfurter.app).\n"
+            f"Ya se usa en este bot de Telegram (/cartera, /hoy, etc.); bot-alpaca lo recogerá en su "
+            f"próximo reinicio (/actualizar o /arrancar).")
+
+
 def _reiniciar_telegram_bot_diferido():
     """Reinicia el propio servicio telegram-bot (este script), pero con un
     pequeño retraso ejecutado en un proceso hijo desatendido -si se
@@ -367,6 +398,7 @@ AYUDA = (
     "/parar - para el bot\n"
     "/actualizar - descarga el codigo mas reciente (git pull) y reinicia el bot de trading y este bot de Telegram\n"
     "/version - que commit de codigo esta REALMENTE en marcha ahora mismo\n"
+    "/eurodolar - actualiza el tipo de cambio EUR/USD con el ultimo dato disponible (BCE)\n"
     "/cartera - posiciones abiertas (cuenta activa del bot)\n"
     "/carterapaper - posiciones abiertas de la cuenta PAPER (aparte de la activa)\n"
     "/hoy - actividad y operaciones cerradas hoy\n"
@@ -398,6 +430,9 @@ def procesar_comando(texto):
 
     if comando == "version":
         return consultar_version()
+
+    if comando == "eurodolar":
+        return actualizar_tipo_cambio_eur_usd()
 
     if comando == "cartera":
         return cartera.formatear_posiciones_abiertas(html=True)
