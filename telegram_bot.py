@@ -41,6 +41,8 @@ seccion "sudoers" para la regla exacta) -si no, /arrancar y /parar fallaran
 con un error de permisos, pero el resto de comandos (solo lectura) funcionan
 igual.
 """
+import csv
+import io
 import os
 import re
 import subprocess
@@ -174,30 +176,68 @@ def consultar_version():
 TIMEOUT_TIPO_CAMBIO_SEGUNDOS = 10
 
 
+def _consultar_tipo_cambio_bce():
+    """Pide el ULTIMO tipo de cambio de referencia USD/EUR directamente a
+    la API oficial del BCE (SDMX REST, data-api.ecb.europa.eu, dataflow
+    EXR) -peticion explicita del usuario, dic. 2026: quiere el dato oficial
+    del Banco Central Europeo, no una fuente de terceros-. El BCE publica
+    este dato sobre las 16:00 CET cada dia laborable TARGET (no fines de
+    semana ni festivos), asi que 'el ultimo disponible' puede ser de ayer
+    o de un dia laborable anterior, no necesariamente de hoy.
+
+    Se pide en formato CSV (format=csvdata) en vez del JSON nativo SDMX
+    -mucho mas simple y robusto de parsear que la estructura anidada de
+    dataSets/series/observations de la respuesta JSON-. Devuelve
+    (valor, fecha) o lanza una excepcion si algo falla (lo captura el
+    llamador)."""
+    respuesta = requests.get(
+        "https://data-api.ecb.europa.eu/service/data/EXR/D.USD.EUR.SP00.A",
+        params={"lastNObservations": 1, "format": "csvdata"},
+        timeout=TIMEOUT_TIPO_CAMBIO_SEGUNDOS,
+    )
+    respuesta.raise_for_status()
+    fila = next(csv.DictReader(io.StringIO(respuesta.text)))
+    return float(fila["OBS_VALUE"]), fila["TIME_PERIOD"]
+
+
+def _consultar_tipo_cambio_frankfurter():
+    """Fuente de respaldo (frankfurter.app, sin clave, tambien redistribuye
+    datos del BCE) -solo se usa si la API oficial del BCE no responde."""
+    respuesta = requests.get("https://api.frankfurter.app/latest",
+                              params={"from": "EUR", "to": "USD"},
+                              timeout=TIMEOUT_TIPO_CAMBIO_SEGUNDOS)
+    respuesta.raise_for_status()
+    datos = respuesta.json()
+    return float(datos["rates"]["USD"]), datos.get("date", "fecha desconocida")
+
+
 def actualizar_tipo_cambio_eur_usd():
     """/eurodolar (dic. 2026, peticion del usuario): antes TIPO_CAMBIO_EUR_USD
     (usado para convertir USD a EUR en /cartera, /hoy, etc.) era una
     constante fija que solo se podia actualizar editando el codigo a mano
-    -y se quedaba desfasada del tipo de cambio real durante semanas-. Pide
-    el ultimo dato disponible a la API publica de Frankfurter (frankfurter.app,
-    sin clave, datos del BCE) y lo guarda via bot.actualizar_tipo_cambio_eur_usd()
-    -que actualiza esta copia en memoria Y lo persiste a disco, para que
-    bot_alpaca.py tambien lo recoja en su proximo reinicio."""
+    -y se quedaba desfasada del tipo de cambio real durante semanas-.
+    Intenta primero la API oficial del BCE y, si falla, cae a frankfurter.app
+    como respaldo; en cualquier caso guarda el resultado via
+    bot.actualizar_tipo_cambio_eur_usd() -que actualiza esta copia en
+    memoria Y lo persiste a disco, para que bot_alpaca.py tambien lo
+    recoja en su proximo reinicio."""
     valor_anterior = bot.TIPO_CAMBIO_EUR_USD
+    fuente = "BCE (oficial)"
     try:
-        respuesta = requests.get("https://api.frankfurter.app/latest",
-                                  params={"from": "EUR", "to": "USD"},
-                                  timeout=TIMEOUT_TIPO_CAMBIO_SEGUNDOS)
-        respuesta.raise_for_status()
-        datos = respuesta.json()
-        nuevo_valor = float(datos["rates"]["USD"])
-        fecha_dato = datos.get("date", "fecha desconocida")
-    except Exception as e:
-        return (f"⚠️ No se pudo consultar el tipo de cambio EUR/USD: {type(e).__name__}: {e}. "
-                f"Se mantiene el valor anterior ({bot.formato_es(valor_anterior, 4)}).")
+        nuevo_valor, fecha_dato = _consultar_tipo_cambio_bce()
+    except Exception as e_bce:
+        log(f"No se pudo consultar el tipo de cambio en la API del BCE ({type(e_bce).__name__}: {e_bce}), "
+            f"se prueba con frankfurter.app como respaldo.")
+        try:
+            nuevo_valor, fecha_dato = _consultar_tipo_cambio_frankfurter()
+            fuente = "frankfurter.app, respaldo tras fallar el BCE"
+        except Exception as e_respaldo:
+            return (f"⚠️ No se pudo consultar el tipo de cambio EUR/USD (ni en el BCE ni en el respaldo): "
+                    f"{type(e_respaldo).__name__}: {e_respaldo}. "
+                    f"Se mantiene el valor anterior ({bot.formato_es(valor_anterior, 4)}).")
     bot.actualizar_tipo_cambio_eur_usd(nuevo_valor)
     return (f"💶➡️💵 Tipo de cambio EUR/USD actualizado: {bot.formato_es(valor_anterior, 4)} -> "
-            f"<b>{bot.formato_es(nuevo_valor, 4)}</b> (dato del {fecha_dato}, fuente: BCE vía frankfurter.app).\n"
+            f"<b>{bot.formato_es(nuevo_valor, 4)}</b> (dato del {fecha_dato}, fuente: {fuente}).\n"
             f"Ya se usa en este bot de Telegram (/cartera, /hoy, etc.); bot-alpaca lo recogerá en su "
             f"próximo reinicio (/actualizar o /arrancar).")
 

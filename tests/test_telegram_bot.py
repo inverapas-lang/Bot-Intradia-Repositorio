@@ -299,31 +299,69 @@ finally:
 
 # --- 4d. /eurodolar (dic. 2026, peticion del usuario: el tipo de cambio
 #     EUR/USD era una constante fija que solo se podia actualizar editando
-#     el codigo a mano). Pide el ultimo dato a una API publica y lo guarda
-#     via bot.actualizar_tipo_cambio_eur_usd(). ---
-class _RespuestaFalsaOk:
+#     el codigo a mano, y ademas pidio especificamente el dato OFICIAL del
+#     BCE). Prueba primero la API oficial del BCE (CSV); si falla, cae a
+#     frankfurter.app como respaldo; si fallan las dos, avisa sin tocar el
+#     valor anterior. ---
+class _RespuestaFalsaCSV:
+    def __init__(self, texto):
+        self.text = texto
+
+    def raise_for_status(self):
+        pass
+
+
+class _RespuestaFalsaJSON:
+    def __init__(self, datos):
+        self._datos = datos
+
     def raise_for_status(self):
         pass
 
     def json(self):
-        return {"amount": 1.0, "base": "EUR", "date": "2026-12-01", "rates": {"USD": 1.0812}}
+        return self._datos
 
+
+CSV_BCE_FALSO = ("KEY,FREQ,CURRENCY,CURRENCY_DENOM,EXR_TYPE,EXR_SUFFIX,TIME_PERIOD,OBS_VALUE\n"
+                 "EXR.D.USD.EUR.SP00.A,D,USD,EUR,SP00,A,2026-12-01,1.0812\n")
 
 tipo_cambio_original_test = tb.bot.TIPO_CAMBIO_EUR_USD
 requests_get_original = tb.requests.get
-tb.requests.get = lambda url, params=None, timeout=None: _RespuestaFalsaOk()
+
+# Caso normal: la API del BCE responde bien, ni siquiera se llega a probar
+# el respaldo.
+tb.requests.get = lambda url, params=None, timeout=None: _RespuestaFalsaCSV(CSV_BCE_FALSO)
 try:
     resultado_eurodolar = tb.procesar_comando("/eurodolar")
-    check("/eurodolar: actualiza bot.TIPO_CAMBIO_EUR_USD con el valor recibido",
+    check("/eurodolar: actualiza bot.TIPO_CAMBIO_EUR_USD con el valor oficial del BCE",
           tb.bot.TIPO_CAMBIO_EUR_USD == 1.0812, f"valor={tb.bot.TIPO_CAMBIO_EUR_USD}")
-    check("/eurodolar: el mensaje confirma el valor nuevo y la fecha del dato",
-          "1,0812" in resultado_eurodolar and "2026-12-01" in resultado_eurodolar,
+    check("/eurodolar: el mensaje confirma el valor nuevo, la fecha del dato y que la fuente es el BCE",
+          "1,0812" in resultado_eurodolar and "2026-12-01" in resultado_eurodolar
+          and "BCE (oficial)" in resultado_eurodolar,
           f"resultado={resultado_eurodolar!r}")
 finally:
     tb.requests.get = requests_get_original
     tb.bot.TIPO_CAMBIO_EUR_USD = tipo_cambio_original_test
 
+# Caso BCE caido: cae al respaldo (frankfurter.app) y lo deja claro en el mensaje.
+def _get_falso_bce_caido_respaldo_ok(url, params=None, timeout=None):
+    if "ecb.europa.eu" in url:
+        raise ConnectionError("fallo simulado del BCE")
+    return _RespuestaFalsaJSON({"amount": 1.0, "base": "EUR", "date": "2026-11-30", "rates": {"USD": 1.09}})
 
+
+tb.requests.get = _get_falso_bce_caido_respaldo_ok
+try:
+    resultado_eurodolar_respaldo = tb.procesar_comando("/eurodolar")
+    check("/eurodolar: si el BCE falla, cae al respaldo (frankfurter.app) y SI actualiza el valor",
+          tb.bot.TIPO_CAMBIO_EUR_USD == 1.09, f"valor={tb.bot.TIPO_CAMBIO_EUR_USD}")
+    check("/eurodolar: el mensaje deja claro que se uso el respaldo, no el BCE directamente",
+          "respaldo" in resultado_eurodolar_respaldo, f"resultado={resultado_eurodolar_respaldo!r}")
+finally:
+    tb.requests.get = requests_get_original
+    tb.bot.TIPO_CAMBIO_EUR_USD = tipo_cambio_original_test
+
+# Caso ambas fuentes caidas: avisa claramente y NO toca el valor anterior.
 def _get_falso_que_falla(url, params=None, timeout=None):
     raise ConnectionError("fallo simulado de red")
 
@@ -331,10 +369,10 @@ def _get_falso_que_falla(url, params=None, timeout=None):
 tb.requests.get = _get_falso_que_falla
 try:
     resultado_eurodolar_error = tb.procesar_comando("/eurodolar")
-    check("/eurodolar: si falla la consulta de red, avisa claramente y NO revienta",
+    check("/eurodolar: si fallan BCE y respaldo, avisa claramente y NO revienta",
           "⚠️" in resultado_eurodolar_error and "ConnectionError" in resultado_eurodolar_error,
           f"resultado={resultado_eurodolar_error!r}")
-    check("/eurodolar: con un fallo de red, el valor en memoria NO cambia",
+    check("/eurodolar: con un fallo de red total, el valor en memoria NO cambia",
           tb.bot.TIPO_CAMBIO_EUR_USD == tipo_cambio_original_test,
           f"valor={tb.bot.TIPO_CAMBIO_EUR_USD}")
 finally:

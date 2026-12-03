@@ -2085,6 +2085,30 @@ Tests nuevos: `actualizar_tipo_cambio_eur_usd()`/`_cargar_tipo_cambio_eur_usd_gu
 `bot_alpaca.py`; `/eurodolar` con la API simulada (éxito) y con un fallo de red simulado (no
 revienta, no cambia el valor) en `telegram_bot.py`.
 
+**Cambio de fuente a la API oficial del BCE (misma petición, 2ª vuelta)**: el usuario señaló que
+el valor que estaba devolviendo `/eurodolar` (vía frankfurter.app) no coincidía con el dato
+oficial de ayer del Banco Central Europeo, y pidió explícitamente sacarlo de la web del BCE. Ahora
+`/eurodolar` prueba primero la **API oficial del BCE** (SDMX REST,
+`data-api.ecb.europa.eu/service/data/EXR/D.USD.EUR.SP00.A`, pidiendo el último dato en CSV -mucho
+más simple de parsear que el JSON nativo SDMX, anidado en `dataSets/series/observations`-); si esa
+API no responde, cae a frankfurter.app como respaldo (que también redistribuye datos del BCE, pero
+con su propio retraso de caché). El mensaje de respuesta deja explícito qué fuente se usó
+realmente ("BCE (oficial)" o "frankfurter.app, respaldo tras fallar el BCE"), para que quede claro
+si alguna vez se está usando el respaldo.
+
+Importante: el BCE solo publica este dato sobre las 16:00 CET los días laborables TARGET (no fines
+de semana ni festivos), así que "el último disponible" puede legítimamente ser de un día anterior,
+no necesariamente el de hoy -eso no es un fallo del comando, es cómo funciona la publicación
+oficial-.
+
+Se valoró extraerlo de Alpaca directamente, pero se descartó: Alpaca no tiene un endpoint de datos
+de forex confirmado para el tipo de cuenta de este bot, y la API del BCE es la fuente más
+autorizada posible de todas formas (es literalmente el organismo que fija la referencia).
+
+Tests actualizados: éxito con el BCE (y confirma que el mensaje identifica la fuente como "BCE
+(oficial)"), caída del BCE con respaldo funcionando (confirma que el mensaje avisa de que se usó
+el respaldo), y caída de ambas fuentes (avisa, no cambia el valor).
+
 ## Preguntas abiertas / sin decidir
 
 - ¿Desactivar HK y/o KR para la cuenta real de 300€, dado que probablemente no puedan
