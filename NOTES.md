@@ -2109,6 +2109,19 @@ Tests actualizados: éxito con el BCE (y confirma que el mensaje identifica la f
 (oficial)"), caída del BCE con respaldo funcionando (confirma que el mensaje avisa de que se usó
 el respaldo), y caída de ambas fuentes (avisa, no cambia el valor).
 
+**`/actualizar` ahora también refresca el tipo de cambio (misma petición, 3ª vuelta)**: el usuario
+quería un único comando diario en vez de acordarse de mandar `/eurodolar` aparte -la mayoría de
+los días no hay cambios de código que desplegar, pero sigue queriendo el tipo de cambio fresco-.
+`actualizar_codigo()` ahora llama también a `actualizar_tipo_cambio_eur_usd()` **siempre**,
+independientemente de si `git pull` trajo cambios o no (solo se salta si el propio `git pull`
+falla o lanza una excepción, ya que entonces no tiene sentido seguir con nada más). El resultado se
+añade al final del mensaje de respuesta en cualquiera de las ramas (con cambios, sin cambios, fallo
+de reinicio...).
+
+Tests actualizados: las dos ramas de `/actualizar` que SÍ llegan a refrescar el tipo de cambio
+("con cambios" y "sin cambios") ahora simulan `requests.get` para no hacer una consulta de red real
+durante los tests, y comprueban que el valor nuevo aparece en el mensaje en ambos casos.
+
 ## Preguntas abiertas / sin decidir
 
 - ¿Desactivar HK y/o KR para la cuenta real de 300€, dado que probablemente no puedan

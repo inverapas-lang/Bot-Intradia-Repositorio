@@ -273,7 +273,17 @@ def actualizar_codigo():
     contraseña (mismo requisito que /arrancar y /parar, ver
     ALPACA_NOTES.md) y que el repo no tenga cambios locales sin commitear
     que choquen con git pull -en ese caso git pull falla limpiamente y no
-    se toca ningun servicio-."""
+    se toca ningun servicio-.
+
+    Peticion del usuario (dic. 2026): que /actualizar refresque TAMBIEN el
+    tipo de cambio EUR/USD (ver actualizar_tipo_cambio_eur_usd()) cada vez
+    que se llama, independientemente de si hubo cambios de codigo o no -la
+    mayoria de los dias no hay nada que desplegar, pero el usuario quiere
+    poder mandar un UNICO comando diario que refresque el tipo de cambio de
+    todas formas, en vez de tener que acordarse de /eurodolar aparte-. Se
+    hace justo despues de saber que git pull no fallo (si fallo, no tiene
+    sentido seguir con nada mas), y se añade al mensaje de cualquiera de
+    las ramas de abajo."""
     try:
         resultado_pull = subprocess.run(
             ["git", "pull"], cwd=DIRECTORIO_REPO, capture_output=True, text=True, timeout=30
@@ -285,8 +295,11 @@ def actualizar_codigo():
     if resultado_pull.returncode != 0:
         return f"⚠️ git pull falló, no se ha tocado el bot:\n<pre>{escapar_html(salida_pull)}</pre>"
 
+    aviso_eurodolar = f"\n\n{actualizar_tipo_cambio_eur_usd()}"
+
     if "Already up to date" in salida_pull or "ya está actualizado" in salida_pull.lower():
-        return f"✅ Ya estaba actualizado, no había cambios nuevos.\n<pre>{escapar_html(salida_pull)}</pre>"
+        return (f"✅ Ya estaba actualizado, no había cambios nuevos.\n<pre>{escapar_html(salida_pull)}</pre>"
+                f"{aviso_eurodolar}")
 
     error_reinicio = ejecutar_systemctl("restart")
     error_reinicio_telegram = _reiniciar_telegram_bot_diferido()
@@ -294,15 +307,15 @@ def actualizar_codigo():
     if error_reinicio:
         aviso_telegram = f"\n\n{error_reinicio_telegram}" if error_reinicio_telegram else ""
         return (f"✅ Código actualizado, pero falló el reinicio de bot-alpaca:\n"
-                f"<pre>{escapar_html(salida_pull)}</pre>\n\n{error_reinicio}{aviso_telegram}")
+                f"<pre>{escapar_html(salida_pull)}</pre>\n\n{error_reinicio}{aviso_telegram}{aviso_eurodolar}")
 
     if error_reinicio_telegram:
         return (f"✅ Código actualizado y bot-alpaca reiniciado:\n<pre>{escapar_html(salida_pull)}</pre>\n\n"
-                f"{error_reinicio_telegram}")
+                f"{error_reinicio_telegram}{aviso_eurodolar}")
 
     return (f"✅ Código actualizado, bot-alpaca reiniciado ya:\n<pre>{escapar_html(salida_pull)}</pre>\n\n"
             f"🔄 Este bot de Telegram se reiniciará solo en unos segundos para aplicar el cambio "
-            f"(si te responde con un poco de retraso justo ahora, es por eso).")
+            f"(si te responde con un poco de retraso justo ahora, es por eso).{aviso_eurodolar}")
 
 
 LIMITE_CARACTERES_LOG_TELEGRAM = 3500  # margen bajo el limite de 4096 de un mensaje de Telegram

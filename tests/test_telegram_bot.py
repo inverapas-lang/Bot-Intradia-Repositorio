@@ -214,6 +214,24 @@ def _popen_falso(cmd, **kwargs):
 
 popen_original = tb.subprocess.Popen
 
+# Peticion del usuario (dic. 2026): /actualizar ahora TAMBIEN refresca el
+# tipo de cambio EUR/USD (ver actualizar_tipo_cambio_eur_usd()), asi que
+# estos tests necesitan requests.get simulado para no intentar una
+# consulta de red real durante los tests.
+class _RespuestaFalsaCSVActualizar:
+    def __init__(self, texto):
+        self.text = texto
+
+    def raise_for_status(self):
+        pass
+
+
+requests_get_original_actualizar = tb.requests.get
+tb.requests.get = lambda url, params=None, timeout=None: _RespuestaFalsaCSVActualizar(
+    "KEY,FREQ,CURRENCY,CURRENCY_DENOM,EXR_TYPE,EXR_SUFFIX,TIME_PERIOD,OBS_VALUE\n"
+    "EXR.D.USD.EUR.SP00.A,D,USD,EUR,SP00,A,2026-12-04,1.0801\n"
+)
+
 llamadas_subprocess.clear()
 llamadas_popen.clear()
 tb.subprocess.run = _run_falso_pull_con_cambios
@@ -231,6 +249,9 @@ try:
           "(systemctl restart telegram-bot)",
           len(llamadas_popen) == 1 and "restart telegram-bot" in llamadas_popen[0][-1],
           f"llamadas_popen={llamadas_popen}")
+    check("/actualizar: peticion del usuario (dic. 2026) de refrescar TAMBIEN el tipo de "
+          "cambio EUR/USD cada vez que se llama, aunque haya cambios de codigo",
+          "1,0801" in resultado_actualizar, f"resultado={resultado_actualizar!r}")
 finally:
     tb.subprocess.run = run_original
     tb.subprocess.Popen = popen_original
@@ -251,8 +272,12 @@ try:
           "Ya estaba actualizado" in resultado_sin_cambios
           and not any(cmd[:2] == ["sudo", "systemctl"] for cmd in llamadas_subprocess),
           f"resultado={resultado_sin_cambios!r}, llamadas={llamadas_subprocess}")
+    check("/actualizar: peticion del usuario (dic. 2026) de refrescar el tipo de cambio "
+          "EUR/USD TAMBIEN cuando NO hay cambios de codigo (el caso mas habitual)",
+          "1,0801" in resultado_sin_cambios, f"resultado={resultado_sin_cambios!r}")
 finally:
     tb.subprocess.run = run_original
+    tb.requests.get = requests_get_original_actualizar
 
 
 def _run_falso_pull_conflicto(cmd, **kwargs):
