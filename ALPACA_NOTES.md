@@ -1295,6 +1295,40 @@ ETFs añadidos (10, elegidos por el usuario de 4 bloques):
 Solo en `bot_alpaca.py` por ahora — `bot_completo.py`/IBKR sigue con la lista de 30 tickers
 original, sin estos ETFs (replicar si el usuario lo pide más adelante).
 
+## La vela de 1 minuto deja de ser obligatoria; se añade la temporalidad de 4 horas (4 dic. 2026)
+
+Petición del usuario: que la regla de compra no dependa de la vela de 1 minuto — si 5min, 15min,
+30min, 1h y 4h son alcistas, se debe comprar, sin excepción por el minuto. Al revisar el código
+se detectó una contradicción con lo pedido: **no existía ninguna temporalidad de 4 horas** (el
+salto era directo de 1h a 1día), así que había que añadirla como funcionalidad nueva, no solo
+ajustar una regla existente.
+
+Cambios en `bot_alpaca.py` (solo Alpaca, `bot_completo.py` no se toca):
+- `TEMPORALIDADES` ya no incluye `"1 minuto"`; se añade `"4 horas"` (corta, igual que 1h).
+  Lista resultante: 5min, 15min, 30min, 1h, 4h (cortas) + 1día, 1semana (largas) = 7 en total
+  (el recuento total no cambia, solo se sustituye el minuto por las 4 horas).
+- `NOMBRES_CORTAS_ATAJO` (el atajo de "todas las cortas alcistas → COMPRA directa") ya no
+  requiere el minuto, y ahora exige también que 4h sea alcista.
+- `decidir_senal()`: en la excepción de "1 de 7 en contra se tolera si es corta" (que ya excluía
+  "1 hora", tratándola como si fuera larga a este efecto), ahora también excluye **"4 horas"**:
+  si la única temporalidad en contra es 1h o 4h, NO hay excepción — bloquea igual que si fuera
+  una larga. Las cortas más rápidas (5min/15min/30min) sí siguen teniendo esa tolerancia.
+- El precio en vivo (para dimensionar órdenes y lógica de venta) **sigue usando velas de 1
+  minuto** como siempre — solo se ha dejado de usar el minuto para decidir SI comprar. Para
+  esto se separó `TIMEFRAME_PRECIO_ACTUAL`/`DURATION_DIAS_PRECIO_ACTUAL` (1 minuto, fijo) de
+  `TEMPORALIDADES`, y `analizar_todos_los_activos[_cripto]`/`precio_actual_ticker[_cripto]`
+  piden esas velas por separado, ya desacoplado de la lista de temporalidades de la señal.
+
+Resultado práctico: con 5min/15min/30min/1h/4h alcistas (y sin ninguna larga en contra), se
+compra igual aunque el minuto esté bajista — antes eso podía bloquear la compra o forzar la
+excepción de "1 de 7".
+
+Tests actualizados (`tests/test_bot_alpaca.py`): casos de `decidir_senal()` que usaban
+`"1 minuto"` como clave pasan a usar `"5 minutos"`; el doble de prueba de la caché de
+temporalidades largas (`_DataClientContadorPeticiones`) se actualiza para servir también
+`"4 horas"` y para resolver la petición separada de precio en vivo (1 minuto) aunque ya no
+esté en `TEMPORALIDADES`. Suite completa en verde.
+
 ## Pendiente / próximos pasos
 
 - Probar A FONDO en modo paper antes de pasar a real (en curso).

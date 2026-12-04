@@ -97,12 +97,12 @@ check("decidir_senal: 1h bajista Y falta el dato de una larga -> SIN_DATOS, NO c
 
 falta_una_temporalidad = dict(todas_alcistas)
 falta_una_temporalidad["1 semana"] = None
-falta_una_temporalidad["1 minuto"] = False  # rompe el atajo de cortas
+falta_una_temporalidad["5 minutos"] = False  # rompe el atajo de cortas
 check("decidir_senal: falta un dato (no en las cortas del atajo) -> SIN_DATOS",
       bot.decidir_senal(falta_una_temporalidad) == "SIN_DATOS")
 
 una_corta_en_contra = dict(todas_alcistas)
-una_corta_en_contra["1 minuto"] = False  # rompe el atajo de cortas, pero es un retroceso normal
+una_corta_en_contra["5 minutos"] = False  # rompe el atajo de cortas, pero es un retroceso normal
 check("decidir_senal: 1 de 7 en contra y es CORTA (retroceso normal) -> COMPRA",
       bot.decidir_senal(una_corta_en_contra) == "COMPRA")
 
@@ -131,7 +131,7 @@ check("decidir_senal: 1 de 7 en contra y es LARGA (semana) -> BLOQUEADO_TF_LARGA
 # comportamiento documentado en bot_completo.py/NOTES.md). Se prueba en su
 # lugar el caso real: 2 en contra (fuera del atajo) -> SIN_SENAL.
 dos_en_contra = dict(todas_alcistas)
-dos_en_contra["1 minuto"] = False  # rompe el atajo de cortas
+dos_en_contra["5 minutos"] = False  # rompe el atajo de cortas
 dos_en_contra["1 dia"] = False
 check("decidir_senal: 2 de 7 en contra (atajo roto, cortas no ok) -> SIN_SENAL",
       bot.decidir_senal(dos_en_contra) == "SIN_SENAL")
@@ -1729,6 +1729,7 @@ check("revisar_compras: NO compra SOXL si superaria el limite CONJUNTO de alto r
 #     refrescando cada hora en vez de en cada ciclo.
 # ---------------------------------------------------------------------------
 _nombre_por_timeframe = {tf["timeframe"]: tf["nombre"] for tf in bot.TEMPORALIDADES}
+_nombre_por_timeframe[bot.TIMEFRAME_PRECIO_ACTUAL] = "1 minuto"
 
 
 class _DataClientContadorPeticiones:
@@ -1747,7 +1748,7 @@ SERIE_BAJISTA_ALPACA = [100 - i * 0.3 for i in range(60)]
 SERIE_ACELERANDO_BAJA_ALPACA = [300 - 100 * (1.02 ** i) for i in range(60)]
 precios_por_nombre_cache = {
     "1 minuto": SERIE_BAJISTA_ALPACA, "5 minutos": SERIE_BAJISTA_ALPACA, "15 minutos": SERIE_BAJISTA_ALPACA,
-    "30 minutos": SERIE_BAJISTA_ALPACA, "1 hora": SERIE_BAJISTA_ALPACA,
+    "30 minutos": SERIE_BAJISTA_ALPACA, "1 hora": SERIE_BAJISTA_ALPACA, "4 horas": SERIE_BAJISTA_ALPACA,
     "1 dia": SERIE_ACELERANDO_BAJA_ALPACA, "1 semana": SERIE_ACELERANDO_BAJA_ALPACA,
 }
 

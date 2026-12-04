@@ -722,18 +722,37 @@ def es_cripto(ticker):
     acciones nunca la llevan -no hace falta nada mas para distinguirlos."""
     return "/" in ticker
 
-# --- Temporalidades para el analisis MACD (identico a bot_completo.py) ---
+# --- Temporalidades para el analisis MACD (identico a bot_completo.py,
+# salvo "1 minuto"/"4 horas" -ver mas abajo-, solo en bot_alpaca.py) ---
 # duration_dias: cuantos dias hacia atras pedir para tener suficientes velas
 # (el analisis exige al menos 35 velas por temporalidad).
+#
+# "1 minuto" SACADA de esta lista (dic. 2026, peticion del usuario): ya no
+# participa en absoluto en la decision de compra (ni en el atajo, ni en el
+# recuento de "cuantas temporalidades en contra", ni en ninguna excepcion) -
+# es pura señal de corto plazo demasiado ruidosa para exigirla. Las velas de
+# 1 minuto se SIGUEN pidiendo (ver TIMEFRAME_PRECIO_ACTUAL mas abajo), pero
+# solo para saber el precio actual, no para decidir si comprar.
+#
+# "4 horas" AÑADIDA (dic. 2026, peticion del usuario: "si la vela de 5min,
+# 15min, 30min, 1h y 4h son alcistas, se tiene que comprar"): puente entre 1
+# hora y el dia/semana que antes no existia.
 TEMPORALIDADES = [
-    {"nombre": "1 minuto",   "timeframe": TimeFrame(1, TimeFrameUnit.Minute), "duration_dias": 3,    "tipo": "corta"},
     {"nombre": "5 minutos",  "timeframe": TimeFrame(5, TimeFrameUnit.Minute), "duration_dias": 5,    "tipo": "corta"},
     {"nombre": "15 minutos", "timeframe": TimeFrame(15, TimeFrameUnit.Minute), "duration_dias": 10,  "tipo": "corta"},
     {"nombre": "30 minutos", "timeframe": TimeFrame(30, TimeFrameUnit.Minute), "duration_dias": 20,  "tipo": "corta"},
     {"nombre": "1 hora",     "timeframe": TimeFrame(1, TimeFrameUnit.Hour),   "duration_dias": 60,   "tipo": "corta"},
+    {"nombre": "4 horas",    "timeframe": TimeFrame(4, TimeFrameUnit.Hour),   "duration_dias": 90,   "tipo": "corta"},
     {"nombre": "1 dia",      "timeframe": TimeFrame(1, TimeFrameUnit.Day),    "duration_dias": 400,  "tipo": "larga"},
     {"nombre": "1 semana",   "timeframe": TimeFrame(1, TimeFrameUnit.Week),   "duration_dias": 5 * 365, "tipo": "larga"},
 ]
+
+# Precio actual (para decidir cantidad/importe de una orden, no para la
+# decision de compra): sigue viniendo de la vela de 1 minuto mas reciente,
+# igual que siempre, aunque esa temporalidad ya no este en TEMPORALIDADES.
+TIMEFRAME_PRECIO_ACTUAL = TimeFrame(1, TimeFrameUnit.Minute)
+DURATION_DIAS_PRECIO_ACTUAL = 3
+
 # Peticion del usuario (oct. 2026): el atajo rapido de decidir_senal() ahora
 # incluye TAMBIEN 1 hora -antes se quedaba en 30 minutos, dejando la unica
 # temporalidad "puente" entre el ruido de minutos y la tendencia del dia/
@@ -742,8 +761,9 @@ TEMPORALIDADES = [
 # simples rebotes de ruido aunque la tendencia de 1h siga bajista, y el
 # atajo compraba igualmente con solo que dia/semana no estuvieran en contra
 # -caso real detectado por el usuario, oct. 2026: entradas en F, T, PFE,
-# LINK justo al empezar una caida generalizada de mercado-.
-NOMBRES_CORTAS_ATAJO = ["1 minuto", "5 minutos", "15 minutos", "30 minutos", "1 hora"]
+# LINK justo al empezar una caida generalizada de mercado-. "1 minuto"
+# quitada / "4 horas" añadida (dic. 2026, ver comentario de TEMPORALIDADES).
+NOMBRES_CORTAS_ATAJO = ["5 minutos", "15 minutos", "30 minutos", "1 hora", "4 horas"]
 
 
 # --- Vigilante de congelacion del proceso (identico a bot_completo.py) ---
@@ -943,9 +963,9 @@ def decidir_senal(detalle):
     if total_false == 0:
         return "COMPRA"
     if total_false == 1:
-        # Peticion del usuario (sept. 2026): la excepcion de "1 de 7 en
-        # contra" solo vale si la discrepancia es en una temporalidad CORTA
-        # (1min-30min) -un retroceso normal, a menudo mejor precio de
+        # Peticion del usuario (sept. 2026): la excepcion de "1 de 7(ahora
+        # 6) en contra" solo vale si la discrepancia es en una temporalidad
+        # CORTA (5min-30min) -un retroceso normal, a menudo mejor precio de
         # entrada-. Si la unica en contra es la diaria o semanal, NO se
         # compra: seria entrar contra la tendencia dominante, la peor
         # categoria de entrada (antes esto se trataba igual que un "1
@@ -959,7 +979,15 @@ def decidir_senal(detalle):
         # mejor todavia). Si la UNICA temporalidad en contra es la hora,
         # ahora se bloquea igual que si fuera diaria o semanal -ya no es
         # "ruido de 1 minuto", es la tendencia de medio plazo girando-.
-        if tf_en_contra is not None and tf_en_contra["tipo"] == "corta" and tf_en_contra["nombre"] != "1 hora":
+        #
+        # Peticion del usuario (dic. 2026): "4 horas" (temporalidad nueva,
+        # ver TEMPORALIDADES) se trata igual que "1 hora" aqui -tambien
+        # fuera de esta excepcion- por el mismo motivo: el criterio del
+        # usuario ahora es "5min/15min/30min/1h/4h todas alcistas -> compra
+        # sin excepcion", asi que ninguna de esas 5 puede ser "la unica en
+        # contra que aun asi se perdona".
+        if (tf_en_contra is not None and tf_en_contra["tipo"] == "corta"
+                and tf_en_contra["nombre"] not in ("1 hora", "4 horas")):
             return "COMPRA"
         return "BLOQUEADO_TF_LARGA"
     if cortas_ok and not largas_ok:
@@ -1130,6 +1158,13 @@ def analizar_todos_los_activos(tickers):
             continue
         velas_por_temporalidad[tf["nombre"]] = pedir_velas_lote(tickers, tf["timeframe"], tf["duration_dias"])
 
+    # Precio actual: sigue viniendo de 1 minuto (ver TIMEFRAME_PRECIO_ACTUAL),
+    # pedido aparte porque esa temporalidad ya no esta en TEMPORALIDADES
+    # (dic. 2026, peticion del usuario: 1 minuto deja de afectar a la
+    # decision de compra, pero el precio actual sigue necesitando el dato
+    # mas reciente posible).
+    velas_precio_actual = pedir_velas_lote(tickers, TIMEFRAME_PRECIO_ACTUAL, DURATION_DIAS_PRECIO_ACTUAL)
+
     decisiones = {}
     precios = {}
     for ticker in tickers:
@@ -1142,7 +1177,7 @@ def analizar_todos_los_activos(tickers):
             detalle[tf["nombre"]] = macd_alcista_o_bajista(velas, tf["tipo"])
         decisiones[ticker] = decidir_senal(detalle)
 
-        velas_1min = velas_por_temporalidad["1 minuto"].get(ticker, [])
+        velas_1min = velas_precio_actual.get(ticker, [])
         precios[ticker] = float(velas_1min[-1].close) if velas_1min else None
 
     return decisiones, precios
@@ -1151,7 +1186,7 @@ def analizar_todos_los_activos(tickers):
 def precio_actual_ticker(ticker):
     """Precio actual de UN solo ticker (usado para decisiones de venta,
     fuera del analisis en lote de compras)."""
-    resultado = pedir_velas_lote([ticker], TEMPORALIDADES[0]["timeframe"], TEMPORALIDADES[0]["duration_dias"])
+    resultado = pedir_velas_lote([ticker], TIMEFRAME_PRECIO_ACTUAL, DURATION_DIAS_PRECIO_ACTUAL)
     velas = resultado.get(ticker, [])
     return float(velas[-1].close) if velas else None
 
@@ -1205,6 +1240,9 @@ def analizar_todos_los_activos_cripto(tickers):
             continue
         velas_por_temporalidad[tf["nombre"]] = pedir_velas_lote_cripto(tickers, tf["timeframe"], tf["duration_dias"])
 
+    # Precio actual: ver comentario equivalente en analizar_todos_los_activos().
+    velas_precio_actual = pedir_velas_lote_cripto(tickers, TIMEFRAME_PRECIO_ACTUAL, DURATION_DIAS_PRECIO_ACTUAL)
+
     decisiones = {}
     precios = {}
     for ticker in tickers:
@@ -1217,7 +1255,7 @@ def analizar_todos_los_activos_cripto(tickers):
             detalle[tf["nombre"]] = macd_alcista_o_bajista(velas, tf["tipo"])
         decisiones[ticker] = decidir_senal(detalle)
 
-        velas_1min = velas_por_temporalidad["1 minuto"].get(ticker, [])
+        velas_1min = velas_precio_actual.get(ticker, [])
         precios[ticker] = float(velas_1min[-1].close) if velas_1min else None
 
     return decisiones, precios
@@ -1225,7 +1263,7 @@ def analizar_todos_los_activos_cripto(tickers):
 
 def precio_actual_ticker_cripto(ticker):
     """Version de precio_actual_ticker() para cripto."""
-    resultado = pedir_velas_lote_cripto([ticker], TEMPORALIDADES[0]["timeframe"], TEMPORALIDADES[0]["duration_dias"])
+    resultado = pedir_velas_lote_cripto([ticker], TIMEFRAME_PRECIO_ACTUAL, DURATION_DIAS_PRECIO_ACTUAL)
     velas = resultado.get(ticker, [])
     return float(velas[-1].close) if velas else None
 
